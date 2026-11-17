@@ -6,3 +6,6 @@ app.ico
 # Geçici dosyalar
 *.log
 Thumbs.db
+
+# Yerel notlar
+paylasim-taslaklari.md

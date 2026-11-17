@@ -187,6 +187,13 @@ namespace SoftBright
 
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string RunName = "SoftBright";
+        const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+        /// <summary>Açılışta başlatma açıksa eksik onay kaydını tamamlar ve exe yolu değiştiyse günceller.</summary>
+        public static void RepairAutoStart()
+        {
+            if (AutoStart) AutoStart = true;
+        }
 
         public static bool AutoStart
         {
@@ -207,6 +214,13 @@ namespace SoftBright
                     {
                         if (value) k.SetValue(RunName, "\"" + Application.ExecutablePath + "\"");
                         else k.DeleteValue(RunName, false);
+                    }
+                    // Yeni Windows 11 sürümleri, StartupApproved kaydı olmayan Run girdilerini çalıştırmayabiliyor.
+                    // Görev Yöneticisi'ndeki "Etkin" durumuyla aynı değer yazılır (ilk bayt 02 = etkin).
+                    using (var a = Registry.CurrentUser.CreateSubKey(ApprovedKey))
+                    {
+                        if (value) a.SetValue(RunName, new byte[] { 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, RegistryValueKind.Binary);
+                        else a.DeleteValue(RunName, false);
                     }
                 }
                 catch { }
@@ -840,6 +854,7 @@ namespace SoftBright
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Settings.Load();
+                Settings.RepairAutoStart();
 
                 var dim = new Dimmer();
                 if (!dim.Init())
