@@ -846,7 +846,7 @@ namespace SoftBright
             {
                 if (!created)
                 {
-                    MessageBox.Show(L.AlreadyRunning, L.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    // Zaten çalışıyor: sessizce çık (açılışta birden fazla yoldan başlatılabilir).
                     return;
                 }
 
