@@ -69,6 +69,8 @@ of the overflow onto the taskbar.
   the cursor is over the tray icon. No keyboard hook, nothing is logged or stored.
 - **Registry:** writes only to the current user: its own entry under `NotifyIconSettings` (icon visibility)
   and, if you enable it, the `Run` key for autostart.
+- **Autostart:** "Start with Windows" also registers a per-user sign-in task named `SoftBright` in Task
+  Scheduler (no admin rights), because some Windows 11 builds skip `Run` entries. Unticking the option removes both.
 - **Build it yourself:** `build.ps1` compiles the single source file with the C# compiler that ships with
   Windows. No SDK, no NuGet packages, no third-party code.
 

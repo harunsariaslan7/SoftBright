@@ -195,6 +195,60 @@ namespace SoftBright
             if (AutoStart) AutoStart = true;
         }
 
+        /// <summary>schtasks.exe'yi penceresiz çalıştırır; çıkış kodunu döndürür (hata durumunda -1).</summary>
+        static int Schtasks(string args)
+        {
+            try
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo(
+                    Path.Combine(Environment.SystemDirectory, "schtasks.exe"), args);
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                using (var p = System.Diagnostics.Process.Start(psi))
+                {
+                    if (!p.WaitForExit(15000)) { try { p.Kill(); } catch { } return -1; }
+                    return p.ExitCode;
+                }
+            }
+            catch { return -1; }
+        }
+
+        static bool TaskExists { get { return Schtasks("/query /tn \"" + RunName + "\"") == 0; } }
+
+        /// <summary>
+        /// Oturum açılışında uygulamayı başlatan zamanlanmış görev. Bazı Windows 11 sürümleri Run
+        /// anahtarındaki girdileri atladığı için asıl başlatma yöntemi budur; yönetici izni gerektirmez.
+        /// </summary>
+        static bool CreateTask()
+        {
+            string user = System.Security.SecurityElement.Escape(Environment.UserDomainName + "\\" + Environment.UserName);
+            string exe = System.Security.SecurityElement.Escape(Application.ExecutablePath);
+            string xml =
+                "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
+                "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n" +
+                "  <RegistrationInfo><Description>Starts SoftBright at sign-in.</Description></RegistrationInfo>\r\n" +
+                "  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>" + user + "</UserId></LogonTrigger></Triggers>\r\n" +
+                "  <Principals><Principal id=\"Author\"><UserId>" + user + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\r\n" +
+                "  <Settings>\r\n" +
+                "    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\r\n" +
+                "    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\r\n" +
+                "    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\r\n" +
+                "    <StartWhenAvailable>true</StartWhenAvailable>\r\n" +
+                "    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>\r\n" +
+                "    <Enabled>true</Enabled>\r\n" +
+                "  </Settings>\r\n" +
+                "  <Actions Context=\"Author\"><Exec><Command>" + exe + "</Command></Exec></Actions>\r\n" +
+                "</Task>\r\n";
+            string tmp = Path.Combine(Path.GetTempPath(), "SoftBright-task-" + Guid.NewGuid().ToString("N") + ".xml");
+            try
+            {
+                File.WriteAllText(tmp, xml, System.Text.Encoding.Unicode);
+                return Schtasks("/create /tn \"" + RunName + "\" /xml \"" + tmp + "\" /f") == 0;
+            }
+            catch { return false; }
+            finally { try { File.Delete(tmp); } catch { } }
+        }
+
         public static bool AutoStart
         {
             get
@@ -202,12 +256,15 @@ namespace SoftBright
                 try
                 {
                     using (var k = Registry.CurrentUser.OpenSubKey(RunKey, false))
-                        return k != null && k.GetValue(RunName) != null;
+                        if (k != null && k.GetValue(RunName) != null) return true;
                 }
-                catch { return false; }
+                catch { }
+                return TaskExists;
             }
             set
             {
+                if (value) CreateTask();
+                else if (TaskExists) Schtasks("/delete /tn \"" + RunName + "\" /f");
                 try
                 {
                     using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
